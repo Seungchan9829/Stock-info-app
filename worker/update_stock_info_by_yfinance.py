@@ -102,13 +102,19 @@ def stock_info_update_run(tickers : list):
                     INSERT INTO stock_info (ticker, fullname, exchange, country, marketcap)
                     VALUES %s
                     ON CONFLICT (ticker) DO UPDATE
-                    SET fullname  = EXCLUDED.fullname,
-                        exchange  = EXCLUDED.exchange,
-                        country   = EXCLUDED.country,
-                        marketcap = EXCLUDED.marketcap
-                    WHERE (stock_info.fullname, stock_info.exchange, stock_info.country, stock_info.marketcap)
+                    SET
+                    fullname  = COALESCE(NULLIF(EXCLUDED.fullname,  ''), stock_info.fullname),
+                    exchange  = COALESCE(NULLIF(EXCLUDED.exchange,  ''), stock_info.exchange),
+                    country   = COALESCE(NULLIF(EXCLUDED.country,   ''), stock_info.country),
+                    marketcap = COALESCE(EXCLUDED.marketcap,            stock_info.marketcap)
+                    WHERE
+                    ( COALESCE(NULLIF(EXCLUDED.fullname,  ''), stock_info.fullname),
+                        COALESCE(NULLIF(EXCLUDED.exchange,  ''), stock_info.exchange),
+                        COALESCE(NULLIF(EXCLUDED.country,   ''), stock_info.country),
+                        COALESCE(EXCLUDED.marketcap,            stock_info.marketcap)
+                    )
                     IS DISTINCT FROM
-                        (EXCLUDED.fullname,  EXCLUDED.exchange,  EXCLUDED.country,  EXCLUDED.marketcap)
+                    ( stock_info.fullname, stock_info.exchange, stock_info.country, stock_info.marketcap );
                     """
                 execute_values(cur, insert_sql, stock_info_list, page_size=1000)
     except Exception as e:

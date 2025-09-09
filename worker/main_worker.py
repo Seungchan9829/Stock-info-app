@@ -13,7 +13,7 @@ from worker.update_stock_info_by_yfinance import (
     stock_info_update_run
 )
 from kr_index import KOSPI_50, KOSDAQ_150
-
+from infra.session import YF_SESSION
 # 로깅 설정
 logging.basicConfig(
     level=logging.INFO,  # 필요시 DEBUG로 변경 가능
@@ -27,14 +27,13 @@ load_dotenv()
 TOKEN = os.getenv("DISCORD_TOKEN")
 CHANNEL_ID = int(os.getenv("DISCORD_STOCK_CHANNEL"))
 
-# 뉴욕 시간대
+# 시간대 설정
 NY_TZ = pytz.timezone("America/New_York")
-# 한국 시간대
 KR_TZ = pytz.timezone("Asia/Seoul")
 
-def job():
+def usa_stock_price_update_job():
     now = datetime.now(NY_TZ)
-    logger.info(f"[JOB] 실행: {now}")
+    logger.info(f"[미국 주식 가격 업데이트 [JOB] 실행: {now}")
     try:
         logger.info("나스닥 가격 업데이트 JOB 실행")
         stock_price_update_by_yfinance_run(nasdaq_100, "10d")
@@ -56,14 +55,12 @@ def korea_stock_update_job():
         logger.error("한국 주식 업데이트 [JOB] 오류 발생")
 
 async def main():
-    logger.info("main_worker 실행")
-
     # 스케줄러: asyncio 루프에 붙임
     scheduler = AsyncIOScheduler(timezone=NY_TZ)
-    scheduler.add_job(job, 'cron', day_of_week='mon-fri', hour=9, minute=30)
-    scheduler.add_job(job, 'cron', day_of_week='mon-fri', hour='10-15', minute=30)
+    scheduler.add_job(usa_stock_price_update_job, 'cron', day_of_week='mon-fri', hour=9, minute=30)
+    scheduler.add_job(usa_stock_price_update_job, 'cron', day_of_week='mon-fri', hour='10-15', minute=30)
 
-        # ── 한국장: 잡 트리거에 timezone=KR_TZ 지정 ──
+    # ── 한국장: 잡 트리거에 timezone=KR_TZ 지정 ──
     # 장 시작/정각 업데이트 (예: 09:00, 10:00~15:00)
     scheduler.add_job(
         korea_stock_update_job, 'cron',

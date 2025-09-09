@@ -3,7 +3,7 @@ import time, logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from nasdaq_100 import nasdaq_100
 from typing import Optional, Tuple, List
-
+from infra.session import init_worker, get_session
 logging.basicConfig(
     level=logging.INFO,  # 필요시 DEBUG로 변경 가능
     format="%(asctime)s [%(levelname)s] %(message)s",
@@ -16,7 +16,8 @@ def _safe_int(x) -> Optional[int]:
         return None
     
 def fetch_stock_info_one(ticker: str) -> Tuple[str, Optional[str], Optional[str], Optional[str], Optional[int]]:
-    t = yf.Ticker(ticker)
+    s = get_session()
+    t = yf.Ticker(ticker, session = s)
 
     # 1) get_info: 이름/국가
     info = {}
@@ -57,17 +58,17 @@ def fetch_stock_info_one(ticker: str) -> Tuple[str, Optional[str], Optional[str]
 
     return (ticker, fullname, exchange, country, marketcap)
 
-def fetch_many_stock_info(tickers: List[str], max_workers: int = 8, batch_size: int = 50):
+def fetch_many_stock_info(tickers: List[str], max_workers: int = 5, batch_size: int = 50):
     """배치 사이즈만 도입: 티커를 batch_size로 쪼개 순차 처리"""
-    rows: List[Tuple[str, Optional[str], Optional[str], Optional[str], Optional[int]]] = []
+    rows = []
     n = len(tickers)
     logging.info("yfinance 종목 정보 가져오기 시작 (총 %d)", n)
 
-    for start in range(0, n, batch_size):
-        batch = tickers[start:start + batch_size]
-        logging.info("배치 처리: %d~%d (크기 %d)", start + 1, start + len(batch), len(batch))
+    with ThreadPoolExecutor(max_workers=max_workers, initializer=init_worker) as ex:
+        for start in range(0, n, batch_size):
+            batch = tickers[start:start + batch_size]
+            logging.info("배치 처리: %d~%d (크기 %d)", start + 1, start + len(batch), len(batch))
 
-        with ThreadPoolExecutor(max_workers=max_workers) as ex:
             futures = [ex.submit(fetch_stock_info_one, t) for t in batch]
             for fut in as_completed(futures):
                 try:
